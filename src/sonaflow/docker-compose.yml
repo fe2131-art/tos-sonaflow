@@ -1,0 +1,261 @@
+# ============================================================
+# SonaFlow 1.0.82 for TOS 7 (#1146)
+# - Upstream: https://github.com/SonaFlow-org/sonaflow
+#   (AGPL-3.0; LICENSE on main is 34,523 B, sha256
+#   0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0,
+#   the canonical AGPLv3 text, no carve-out; gh API license
+#   says AGPL-3.0. NOTICE.md adds AGPL section 7 terms:
+#   attribution "Based on SonaFlow", modified versions must be
+#   marked and use their own name/logo, and "Unmodified copies
+#   may keep the name." The repository is public, archived false,
+#   fork false, 0 stars, created 2026-12-27T14:39:15Z, last push
+#   2026-12-30T23:58:50Z. Very new; 3 GitHub releases, 8 tags
+#   in 4 days (v1.0.73-v1.0.82). Recorded as a reservation, not a gate
+#   failure. See research/terramaster-apps-1146.md section 2.)
+# - Docker Hub: sonaflow/sonaflow:1.0.82. This is the
+#   upstream's own CI build: .github/workflows/docker.yml
+#   publishes both GHCR ghcr.io/sonaflow-org/sonaflow and
+#   Docker Hub <user>/sonaflow from the same build (CI smoke
+#   test starts with ADMIN_LOGIN=admin and a redacted password
+#   and checks /api/health contains b'true' plus /favicon.ico
+#   200). Measured via the Hub + registry APIs on 2026-12-31:
+#   amd64 296,584,965 B
+#   sha256:1c5a2ca4f62fbf3c18978ce7813898b8de9a1c47e1394d18583b150229011efd,
+#   arm64 290,239,730 B
+#   sha256:3dd3f4b292aa44a3b77d3dc4e3ecc9bb16de4b7b0aa7e8f9bc3fe209960dfc22;
+#   index digest sha256:2548f3402b561bab53b2699480c80e0d01d7488b8d87e985c4edfab5f04b2454;
+#   last_updated/tag_last_pushed 2026-12-31T00:01:02Z.
+#   Hub has 8 tags (latest, 1.0.82, 1.0.81, 1.0.80, 1.0.79,
+#   1.0.76, 1.0.75, 1.0.74); semver max is 1.0.82. Hub
+#   description: "Self-hosted music server and player for your
+#   own collection. Web app, offline, EQ, no telemetry."
+#   2 stars, 426 pulls. No DRIFT vs the pool (20261231jo).
+# - Image config (both arches): User null (root default),
+#   Entrypoint null, Cmd ["uvicorn", "main:app", "--host",
+#   "0.0.0.0", "--port", "8000", "--proxy-headers",
+#   "--timeout-keep-alive", "75"], WorkingDir /app,
+#   ExposedPorts 8000/tcp only, Volumes none, Healthcheck none.
+#   Env: PYTHONUNBUFFERED=1, PYTHONDONTWRITEBYTECODE=1,
+#   AI_ON_DEMAND=true, DOWNLOADS_DIR=/data/downloads,
+#   CACHE_DIR=/data/cache, LOGS_DIR=/data/logs,
+#   SONAFLOW_BUILD=40964f0. Labels: source
+#   https://github.com/SonaFlow-org/sonaflow, version 1.0.82,
+#   licenses AGPL-3.0, revision
+#   40964f0ab92e437e55337015b05623db555db814. amd64 config
+#   digest sha256:22fcf6ed41aaf1f2f3180a467c3de996999ba03d556bf6fc3882c050a186ac73
+#   (created 2026-12-30T23:59:52Z), arm64 config digest
+#   sha256:5aca5757fef40ed8358b68f245dda4cb905a9f437a55ce54e15f3aee72485688
+#   (created 2026-12-30T23:59:42Z). History matches the upstream
+#   Dockerfile (python:3.14-slim, ffmpeg+curl, tagtool copy,
+#   pkgs wheels).
+# - License: AGPL-3.0. No default password: upstream config.py
+#   defaults admin_password "changeme" and db.py init_db
+#   creates the first admin from settings.admin_login /
+#   admin_password only when users is empty. The wrapper first
+#   checks sonaflow.db (when it exists) for users: if it has
+#   users, the wrapper does NOT generate or export a password
+#   (the existing account keeps its password) and logs a
+#   WARNING. Otherwise it generates a random 24-hex admin
+#   password, stores it in the data folder (.admin-password,
+#   mode 600), and exports ADMIN_LOGIN=admin and ADMIN_PASSWORD
+#   in the process environment (never in this compose, F10).
+#   If the DB exists but cannot be read, it logs a WARNING and
+#   starts with the generated password without touching the
+#   mounted DB.
+# - Non-root: the image defaults to root (User null in the
+#   config blob). This package runs it as user "1000:1000" and
+#   overrides the entrypoint (the image has no entrypoint
+#   script; its Cmd is uvicorn). No cap_add, no privileged, no
+#   host network, no docker.sock. No /proc or /sys requirement
+#   is known; the boot check Phase E measures a /proc-free
+#   boot. HOME is set by the wrapper to $EFF_DATA_DIR/home.
+# - D18 fallback (live dir): the wrapper touch-probes /data and
+#   /music. If /data is not writable (TOS review lab can create
+#   appdata root-owned), it redirects to
+#   /tmp/sonaflow-live/data, importing only readable
+#   .admin-password and cache/sonaflow.db (cp + chmod 600 each,
+#   then chmod -R u+w to defeat the cp -a trap); cache/,
+#   downloads/, logs/ and plugins/ are NOT bulk copied. If
+#   /music is not writable, it redirects to
+#   /tmp/sonaflow-live/music. Fallback logs a WARNING and says
+#   the data stored there will NOT survive a container
+#   recreation. On fallback, DOWNLOADS_DIR/CACHE_DIR/LOGS_DIR
+#   and MUSIC_DIRS are exported to the effective live paths;
+#   on a normal install the image defaults (/data/...) stay.
+#   DATABASE_PATH is exported ALWAYS (not only on fallback):
+#   config.py's database_path is a separate pydantic field
+#   defaulting to _DATA_BASE/cache/sonaflow.db and is NOT
+#   derived from CACHE_DIR, so without this export the DB
+#   stays on /data even when the rest of the data dir moves
+#   to the live dir (wave286: C1 readonly-DB failure, C2
+#   /data/cache PermissionError). In the normal path this
+#   equals the image default, so it changes nothing there.
+#   config.py reads env (and .env) if set.
+# - Single published port: Web UI 8000 inside -> host 19770.
+#   The x-app-meta web port is 19770, protocol http. The image
+#   ExposedPorts is 8000/tcp only. /music is mapped read-only
+#   to appdata/music (same as the upstream compose
+#   /srv/music:/music:ro). An empty /music still boots; folders
+#   can be added later in Admin -> Library.
+# - Volumes: /data (database, cache, logs, downloads, plugins)
+#   and /music (read-only user music). No comments inside the
+#   volumes/ports sequences (guide rule).
+# - No telemetry, no update check, no analytics: README says
+#   "core makes no outbound requests of its own: no telemetry,
+#   no update pings" and "A server without a key never contacts
+#   the license service." edition.json is edition oss with
+#   requires_license false; licensing.py ask_due() returns false
+#   when no key is saved. With a Pro key, the app contacts
+#   license.paidtowallet.com about once a week (daily after
+#   expiry), sending the key, device ID, version and hostname.
+#   On-demand AI features download a model only when enabled in
+#   Lab. Runtime pip install --target /data/cache/pylibs is
+#   on-demand (LLM/plugins) only, not at startup.
+# - Healthcheck: the image ships none (Healthcheck null); this
+#   compose adds a python urllib GET /api/health probe (public,
+#   no auth, {"ok": true}) because verify requires a
+#   healthcheck key in the compose (F2/F7 gate). NOT a
+#   --version probe. interval 30s, timeout 5s, retries 3,
+#   start-period 60s (first boot is fast; Phase A measures the
+#   actual time and adjusts if needed). The probe hardcodes
+#   port 8000: the package port is always 8000
+#   (SONAFLOW_TEST_PORT is harness-only; Phase G runs the
+#   equivalent probe against the test port manually).
+# - stop_grace_period 30s (Phase B measures stop time).
+# - Test-port override (harness only): SONAFLOW_TEST_PORT
+#   defaults to 8000; the wrapper exports WEB_PORT and passes
+#   --port "$WEB_PORT". The package itself never sets it.
+# - No sed in the wrapper (avoids the YAML sed a\ trap). All
+#   shell dollars are written as $$ in this source compose
+#   because the TOS installer interpolates $; the boot check
+#   extracts the YAML-parsed wrapper between WRAPPER-BEGIN and
+#   WRAPPER-END and collapses $$ to $ (same as pyload-ng #1144).
+# ============================================================
+version: "3.8"
+
+services:
+  __APP_ID__:
+    image: sonaflow/sonaflow:1.0.82
+    container_name: __APP_ID__
+    restart: unless-stopped
+    stop_grace_period: 30s
+    user: "1000:1000"
+    environment:
+      - TZ=UTC
+      - MUSIC_DIRS=/music
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+      - /Volume1/DockerAppData/__APP_ID__/music:/music:ro
+    ports:
+      - "19770:8000"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        # WRAPPER-BEGIN
+        set -eu
+        export TZ=UTC
+        WEB_PORT="$${SONAFLOW_TEST_PORT:-8000}"
+        LIVE_BASE="/tmp/sonaflow-live"
+        probe() {
+          if touch "$$1/.sonaflow-write-probe" 2>/dev/null; then
+            rm -f "$$1/.sonaflow-write-probe"
+            return 0
+          else
+            return 1
+          fi
+        }
+        EFF_DATA_DIR="/data"
+        EFF_MUSIC_DIR="/music"
+        if probe "/data"; then
+          :
+        else
+          echo "[sonaflow-wrapper] WARNING: /data is not writable (TOS appdata root-owned?); using live dir /tmp/sonaflow-live/data -- data stored there will NOT survive a container recreation" >&2
+          mkdir -p "$$LIVE_BASE/data/cache"
+          if [ -f "/data/.admin-password" ] && [ -r "/data/.admin-password" ]; then
+            cp "/data/.admin-password" "$$LIVE_BASE/data/.admin-password" 2>/dev/null && chmod 600 "$$LIVE_BASE/data/.admin-password" || echo "[sonaflow-wrapper] WARNING: could not import .admin-password" >&2
+          fi
+          if [ -f "/data/cache/sonaflow.db" ] && [ -r "/data/cache/sonaflow.db" ]; then
+            cp "/data/cache/sonaflow.db" "$$LIVE_BASE/data/cache/sonaflow.db" 2>/dev/null && chmod 600 "$$LIVE_BASE/data/cache/sonaflow.db" || echo "[sonaflow-wrapper] WARNING: could not import cache/sonaflow.db" >&2
+          fi
+          chmod -R u+w "$$LIVE_BASE/data" 2>/dev/null
+          EFF_DATA_DIR="$$LIVE_BASE/data"
+        fi
+        if probe "/music"; then
+          :
+        else
+          echo "[sonaflow-wrapper] WARNING: /music is not writable; using live dir /tmp/sonaflow-live/music -- data stored there will NOT survive a container recreation" >&2
+          mkdir -p "$$LIVE_BASE/music"
+          chmod -R u+w "$$LIVE_BASE/music" 2>/dev/null
+          EFF_MUSIC_DIR="$$LIVE_BASE/music"
+        fi
+        export HOME="$$EFF_DATA_DIR/home"
+        mkdir -p "$$HOME"
+        export PYTHONUNBUFFERED=1
+        export PYTHONDONTWRITEBYTECODE=1
+        export MUSIC_DIRS="$$EFF_MUSIC_DIR"
+        export DATABASE_PATH="$$EFF_DATA_DIR/cache/sonaflow.db"
+        if [ "$$EFF_DATA_DIR" != "/data" ]; then
+          export DOWNLOADS_DIR="$$EFF_DATA_DIR/downloads"
+          export CACHE_DIR="$$EFF_DATA_DIR/cache"
+          export LOGS_DIR="$$EFF_DATA_DIR/logs"
+        fi
+        export SF_DATA_DIR="$$EFF_DATA_DIR"
+        PW=$$(python3 -c '
+        import os, secrets, sqlite3, sys
+        data_dir = os.environ["SF_DATA_DIR"]
+        pw_file = os.path.join(data_dir, ".admin-password")
+        db_path = os.path.join(data_dir, "cache", "sonaflow.db")
+        if os.path.exists(db_path):
+            try:
+                con = sqlite3.connect("file:" + db_path + "?mode=ro", uri=True)
+                try:
+                    row = con.execute("SELECT COUNT(*) FROM users").fetchone()
+                    count = int(row[0]) if row else 0
+                finally:
+                    con.close()
+            except Exception as exc:
+                print("[sonaflow-wrapper] WARNING: existing database " + db_path + " could not be read (" + str(exc) + "); starting with a new database and the generated password; the mounted database is left untouched", file=sys.stderr)
+            else:
+                if count > 0:
+                    print("[sonaflow-wrapper] WARNING: existing database already has " + str(count) + " user(s); not exporting ADMIN_PASSWORD (the existing account keeps its password)", file=sys.stderr)
+                    sys.exit(0)
+        pw = ""
+        try:
+            with open(pw_file, "r", encoding="utf-8") as fh:
+                pw = fh.read().strip()
+        except OSError:
+            pass
+        if not pw:
+            pw = secrets.token_hex(12)
+            with open(pw_file, "w", encoding="utf-8") as fh:
+                fh.write(pw)
+            os.chmod(pw_file, 0o600)
+            print("[sonaflow-wrapper] generated the first admin password (stored in " + pw_file + ", mode 600; change it after first login)", file=sys.stderr)
+        print(pw)
+        ')
+        if [ -n "$$PW" ]; then
+          export ADMIN_LOGIN="admin"
+          export ADMIN_PASSWORD="$$PW"
+        fi
+        unset PW
+        unset SF_DATA_DIR
+        {
+          echo "DATA_DIR=$$EFF_DATA_DIR"
+          echo "MUSIC_DIR=$$EFF_MUSIC_DIR"
+          echo "ADMIN_PASSWORD_FILE=$$EFF_DATA_DIR/.admin-password"
+        } > /tmp/sonaflow-dirs
+        cd /app
+        exec python -m uvicorn main:app --host 0.0.0.0 --port "$$WEB_PORT" --proxy-headers --timeout-keep-alive 75
+        # WRAPPER-END
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)\" || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 19770
+    protocol: http
