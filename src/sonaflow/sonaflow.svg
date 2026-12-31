@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- SonaFlow: a self-drawn music note and equalizer bars. No upstream logo or trademark. -->
+  <g fill="#4f46e5">
+    <rect x="7" y="34" width="4" height="12" rx="2"/>
+    <rect x="14" y="26" width="4" height="20" rx="2"/>
+    <rect x="21" y="16" width="4" height="30" rx="2"/>
+    <rect x="28" y="28" width="4" height="18" rx="2"/>
+  </g>
+  <g fill="#22c55e">
+    <rect x="35" y="38" width="4" height="8" rx="2"/>
+    <rect x="42" y="31" width="4" height="15" rx="2"/>
+  </g>
+  <ellipse cx="45" cy="50" rx="8" ry="5" transform="rotate(-20 45 50)" fill="#0ea5e9"/>
+  <rect x="51" y="10" width="3" height="40" rx="1.5" fill="#0ea5e9"/>
+  <path d="M54 10 C60 13 62 19 61 27 C58 20 56 18 54 17 Z" fill="#0ea5e9"/>
+</svg>
